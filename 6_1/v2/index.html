@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>기말2번째 - RTB 시뮬레이터</title>
+  <!-- Google Fonts: Orbitron (futuristic HUD), Share Tech Mono (telemetry readout), Noto Sans KR (Korean warning) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&family=Noto+Sans+KR:wght@300;500;700;900&display=swap"
+    rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    body,
+    h1,
+    h2,
+    h3,
+    h4,
+    p {
+      margin: 0;
+      padding: 0;
+    }
+
+    /* 기본 스타일 초기화 */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Share Tech Mono', 'Noto Sans KR', sans-serif;
+      word-break: keep-all;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #000000;
+      color: #ffffff;
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Custom dark-red scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #000000;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #220505;
+      border: 1px solid rgba(255, 59, 48, 0.3);
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #ff3b30;
+    }
+
+    /* 미세 그리드 및 오버레이 */
+    .grid-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background-image:
+        linear-gradient(rgba(255, 0, 0, 0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 0, 0, 0.015) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: -2;
+      pointer-events: none;
+    }
+
+    .vignette-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      background: radial-gradient(circle, transparent 30%, rgba(60, 0, 0, 0.9) 85%);
+      pointer-events: none;
+    }
+
+    /* 특정 텍스트 전용 스캔라인 클래스 */
+    .scanline-text {
+      position: relative;
+      display: inline-block;
+    }
+
+    .scanline-text::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(rgba(18, 10, 10, 0) 50%, rgba(0, 0, 0, 0.6) 50%);
+      background-size: 100% 4px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .back-btn {
+      position: absolute;
+      top: 30px;
+      left: 30px;
+      z-index: 1000;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: rgba(255, 59, 48, 0.7);
+      text-decoration: none;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      padding: 8px 16px;
+      border-radius: 4px;
+      background: rgba(20, 0, 0, 0.5);
+      backdrop-filter: blur(4px);
+      transition: all 0.3s ease;
+    }
+
+    .back-btn:hover {
+      background: rgba(255, 59, 48, 0.2);
+      color: #ff3b30;
+      box-shadow: 0 0 15px rgba(255, 59, 48, 0.4);
+    }
+
+    .section {
+      width: 100%;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 0 5vw;
+      background-color: transparent;
+    }
+
+    .slide-section {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100vh;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.8s ease-in-out, visibility 0.8s ease-in-out;
+      z-index: 1;
+    }
+
+    .slide-section.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      z-index: 2;
+    }
+
+    #normal-scroll-wrapper {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100vh;
+      overflow-y: auto;
+      overflow-x: hidden;
+      z-index: 20;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.8s ease-in-out, visibility 0.8s ease-in-out;
+    }
+
+    #normal-scroll-wrapper.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+    }
+
+    /* [수정] 시뮬레이터 레이아웃을 안전하게 잡아줄 container 스타일 추가 */
+    .container {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      text-align: left;
+      /* 내부 정렬 원상복구 */
+    }
+
+    .section-tag {
+      display: inline-block;
+      font-size: 0.9rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #ff3b30;
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      font-weight: 800;
+      margin-bottom: 12px;
+      color: #ffffff;
+      font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+    }
+
+    .section-desc {
+      font-size: 1rem;
+      color: rgba(255, 255, 255, 0.6);
+      margin-bottom: 32px;
+      max-width: 700px;
+    }
+
+    .main-title {
+      font-size: clamp(5rem, 13vw, 11rem);
+      font-weight: 900;
+      color: #ff3b30;
+      letter-spacing: -2px;
+      text-shadow: 0 0 20px rgba(255, 59, 48, 0.6);
+      font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+    }
+
+    .sub-text-1 {
+      font-size: clamp(2rem, 5vw, 4rem);
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.4;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .sub-text-2 {
+      font-size: clamp(1.1rem, 2.5vw, 1.8rem);
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.85);
+      line-height: 1.8;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .rtb-intro-wrap {
+      max-width: 900px;
+      text-align: center;
+    }
+
+    .sub-title {
+      font-size: clamp(1.8rem, 4vw, 3rem);
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 30px;
+      line-height: 1.4;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .desc-text {
+      font-size: clamp(1.1rem, 2.5vw, 1.8rem);
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.85);
+      line-height: 1.8;
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .highlight-red {
+      color: #ff3b30;
+      text-shadow: 0 0 15px rgba(255, 59, 48, 0.6);
+      font-weight: 900;
+    }
+
+    /* ==========================================================================
+   RTB 3단계 레이아웃 스타일 (확장 및 간격 보완 버전)
+   ========================================================================== */
+    .rtb-section {
+      width: 100%;
+      max-width: 1100px;
+      /* 시뮬레이터 콘텐츠 전체 너비와 동일하게 맞춤 */
+      margin: 0 auto 200px auto;
+      /* 아래 시뮬레이터와의 간격을 200px로 확대 */
+      padding: 20px;
+      font-family: 'Noto Sans KR', sans-serif;
+      text-align: left;
+    }
+
+    /* 메인 타이틀 */
+    .rtb-main-title {
+      font-size: 2.6rem;
+      /* 크기 확대 */
+      font-weight: 800;
+      color: #ffffff;
+      margin-bottom: 110px;
+      letter-spacing: -0.03em;
+      font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+      text-align: center;
+    }
+
+    /* 3단 정렬 컨테이너 */
+    .rtb-container {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 15px;
+    }
+
+    /* 각 단계 카드 컨테이너 (3D 원근법 적용) */
+    .rtb-card {
+      flex: 1;
+      height: 350px;
+      /* 고정 높이 부여하여 뒤집기 시 레이아웃 붕괴 방지 */
+      perspective: 1000px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 0;
+      transition: transform 0.3s ease;
+    }
+
+    /* 카드 단계 번호 스타일 */
+    .card-step-num {
+      position: absolute;
+      top: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 900;
+      color: rgba(255, 59, 48, 0.6);
+      text-shadow: 0 0 8px rgba(255, 59, 48, 0.3);
+    }
+
+    .rtb-card-inner {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      text-align: center;
+      transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+      transform-style: preserve-3d;
+    }
+
+    .rtb-card:hover .rtb-card-inner {
+      transform: rotateY(180deg);
+    }
+
+    /* 앞면과 뒷면 공통 스타일 */
+    .rtb-card-front,
+    .rtb-card-back {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 16px;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      background: rgba(18, 3, 3, 0.75);
+      border: 1px solid rgba(255, 59, 48, 0.25);
+      box-shadow: 0 0 15px rgba(255, 59, 48, 0.05), inset 0 0 10px rgba(255, 59, 48, 0.02);
+      transition: all 0.3s ease;
+      backdrop-filter: blur(4px);
+    }
+
+    .rtb-card:hover .rtb-card-front,
+    .rtb-card:hover .rtb-card-back {
+      border-color: #ff3b30;
+      box-shadow: 0 0 25px rgba(255, 59, 48, 0.2), inset 0 0 15px rgba(255, 59, 48, 0.05);
+    }
+
+    /* 앞면 스타일 (영어 제목만 표시) */
+    .rtb-card-front {
+      z-index: 2;
+      transform: rotateY(0deg);
+    }
+
+    /* 뒷면 스타일 (한국어 설명 및 부가 설명 표시) */
+    .rtb-card-back {
+      transform: rotateY(180deg);
+      background: rgba(26, 5, 5, 0.9);
+      /* 뒷면은 가독성을 위해 살짝 더 어두운 붉은색 톤 배경 */
+    }
+
+    /* 단계별 대제목 (앞면에 세로로 중앙정렬 배치되도록 높이 및 여백 조정) */
+    .rtb-card-title {
+      font-size: 2.8rem;
+      font-weight: 800;
+      color: #ff3b30;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Orbitron', sans-serif;
+      text-shadow: 0 0 10px rgba(255, 59, 48, 0.4);
+      margin: 0;
+    }
+
+    /* 설명 텍스트 */
+    .rtb-card-desc {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.9);
+      line-height: 1.6;
+      letter-spacing: -0.02em;
+      word-break: keep-all;
+    }
+
+    /* 영문 서브 텍스트 (Supply Side Platform) */
+    .rtb-card-desc .sub-text {
+      display: block;
+      margin-top: 8px;
+      color: rgba(255, 255, 255, 0.55);
+      font-size: 0.95rem;
+      font-family: 'Share Tech Mono', sans-serif;
+    }
+
+    /* 중간 연결선 (___) */
+    .rtb-line {
+      width: 60px;
+      height: 2px;
+      background-color: #ff3b30;
+      box-shadow: 0 0 8px #ff3b30;
+      margin-top: 175px;
+      /* 카드의 세로 높이(350px)의 절반 부근에 오도록 조정 */
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+           SIMULATOR SECTION STYLES
+           ========================================================================== */
+
+    .gradient-red {
+      background: linear-gradient(135deg, #ff3b30, #ff7b70);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      display: inline-block;
+    }
+
+    .text-red {
+      color: #ff3b30;
+      text-shadow: 0 0 10px rgba(255, 59, 48, 0.4);
+    }
+
+    .sim-container {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+
+    #simulator .container {
+      max-width: 1200px;
+    }
+
+    .device-preview {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+    }
+
+    .phone-frame {
+      width: 100%;
+      max-width: 320px;
+      height: 560px;
+      border-radius: 36px;
+      border: 8px solid #222222;
+      background-color: #050101;
+      overflow: hidden;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), 0 0 30px rgba(255, 59, 48, 0.15);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-notch {
+      width: 120px;
+      height: 20px;
+      background-color: #222222;
+      border-bottom-left-radius: 12px;
+      border-bottom-right-radius: 12px;
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+    }
+
+    .phone-content {
+      flex: 1;
+      padding: 24px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+      color: #ffffff;
+    }
+
+    .phone-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      text-align: left;
+    }
+
+    .phone-logo {
+      font-weight: 800;
+      font-size: 0.9rem;
+      letter-spacing: -0.02em;
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .phone-menu span {
+      height: 2px;
+      background-color: #ffffff;
+      width: 16px;
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .ad-slot-wrapper {
+      background: rgba(255, 59, 48, 0.02);
+      border: 2px dashed rgba(255, 59, 48, 0.3);
+      border-radius: 12px;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.4s ease;
+    }
+
+    /* 상태별 보더 라이팅 효과 */
+    .ad-slot-wrapper.bidding {
+      border-color: #ff3b30;
+      background: rgba(255, 59, 48, 0.05);
+      box-shadow: 0 0 20px rgba(255, 59, 48, 0.2);
+    }
+
+    .ad-slot-wrapper.active {
+      border-color: #ffffff;
+      background: rgba(255, 59, 48, 0.08);
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
+    }
+
+    .ad-placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      color: #888888;
+      text-align: center;
+      font-size: 0.8rem;
+      z-index: 1;
+    }
+
+    .ad-image {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      z-index: 2;
+    }
+
+    .ad-image.show {
+      opacity: 1;
+    }
+
+    .ad-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0, 0, 0, 0.8);
+      color: #ff3b30;
+      border: 1px solid rgba(255, 59, 48, 0.3);
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 4px;
+      z-index: 3;
+      font-family: 'Share Tech Mono', sans-serif;
+    }
+
+    .ad-winner-tag {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: #ff3b30;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.7rem;
+      padding: 4px 8px;
+      border-radius: 6px;
+      box-shadow: 0 2px 10px rgba(255, 59, 48, 0.4);
+      transform: translateY(30px);
+      opacity: 0;
+      transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 4;
+      font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+    }
+
+    .ad-winner-tag.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .phone-article {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+    }
+
+    .art-tag {
+      font-size: 0.65rem;
+      font-weight: 700;
+      color: #ff3b30;
+      font-family: 'Orbitron', sans-serif;
+    }
+
+    .art-title {
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .art-body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .art-line {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 3px;
+      width: 100%;
+    }
+
+    .art-line.short {
+      width: 60%;
+    }
+
+    /* [수정] 대시보드 텍스트 정렬이 부모에 의해 센터링되지 않도록 좌측 정렬 고정 */
+    .sim-dashboard.glass-card {
+      background: rgba(18, 3, 3, 0.85);
+      border: 1px solid rgba(255, 59, 48, 0.25);
+      border-radius: 16px;
+      padding: 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6), inset 0 0 15px rgba(255, 59, 48, 0.05);
+      color: #ffffff;
+      text-align: left;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(4px);
+    }
+
+    .sim-dashboard.glass-card:hover {
+      border-color: #ff3b30;
+      box-shadow: 0 15px 40px rgba(255, 59, 48, 0.2), inset 0 0 25px rgba(255, 59, 48, 0.05);
+    }
+
+    .sim-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+    }
+
+    .metric-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 59, 48, 0.15);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .metric-value {
+      font-size: 1.6rem;
+      font-weight: 800;
+      margin-bottom: 4px;
+      font-family: 'Share Tech Mono', sans-serif;
+    }
+
+    .metric-label {
+      font-size: 0.75rem;
+      color: rgba(255, 255, 255, 0.6);
+      font-weight: 500;
+    }
+
+    .user-profile-tag {
+      background: rgba(255, 59, 48, 0.05);
+      border: 1px solid rgba(255, 59, 48, 0.2);
+      border-radius: 8px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .user-profile-tag strong {
+      color: #ff3b30;
+    }
+
+    /* [수정] 프로필 갱신 버튼 스타일 디테일 보완 - 붉은색 테마 */
+    .cta-btn-small {
+      background: #ff3b30;
+      border: 1px solid #ff3b30;
+      color: #ffffff;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+      font-family: 'Noto Sans KR', sans-serif;
+      box-shadow: 0 0 8px rgba(255, 59, 48, 0.3);
+    }
+
+    .cta-btn-small:hover {
+      background: #ff5e54;
+      border-color: #ff5e54;
+      color: #ffffff;
+      box-shadow: 0 0 12px rgba(255, 59, 48, 0.6);
+    }
+
+    /* 시뮬레이션 해보기 점프 버튼 스타일 */
+    .simulation-jump-btn {
+      background: rgba(20, 0, 0, 0.6);
+      border: 1px solid #ff3b30;
+      color: #ffffff;
+      border-radius: 30px;
+      /* capsule */
+      padding: 14px 28px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: 'Noto Sans KR', sans-serif;
+      letter-spacing: 1px;
+      transition: all 0.3s ease;
+      box-shadow: 0 0 15px rgba(255, 59, 48, 0.2);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .simulation-jump-btn:hover {
+      background: #ff3b30;
+      box-shadow: 0 0 25px rgba(255, 59, 48, 0.6);
+      border-color: #ff3b30;
+    }
+
+    .sim-network-box {
+      background: #000000;
+      border: 1px solid rgba(255, 59, 48, 0.25);
+      border-radius: 16px;
+      height: 280px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: inset 0 0 15px rgba(255, 59, 48, 0.05);
+    }
+
+    /* [수정] SVG가 부모 박스를 꽉 채우도록 설정하여 라인 정렬 어긋남 해결 */
+    .network-svg {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      top: 0;
+      left: 0;
+    }
+
+    .network-svg line {
+      stroke: rgba(255, 255, 255, 0.06);
+    }
+
+    .network-svg .connection-line {
+      stroke-dasharray: 6 6;
+      transition: stroke 0.3s;
+    }
+
+    /* 활성화된 라인 상태 컬러 오버라이드 */
+    .network-svg line.active-blue {
+      stroke: rgba(255, 59, 48, 0.7);
+      stroke-width: 2;
+    }
+
+    .network-svg line.active-lime {
+      stroke: rgba(255, 255, 255, 0.9);
+      stroke-width: 2;
+    }
+
+    .network-svg .flow-pulse {
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 30 120;
+      stroke-dashoffset: 0;
+      display: none;
+      /* 기본적으로 숨김 상태에서 제어 */
+    }
+
+    .network-svg .flow-pulse.active {
+      display: block;
+      animation: flow 1.5s linear infinite;
+    }
+
+    .network-svg .flow-pulse.pulse-blue {
+      stroke: #ff3b30;
+    }
+
+    .network-svg .flow-pulse.pulse-lime {
+      stroke: #ffffff;
+    }
+
+    @keyframes flow {
+      to {
+        stroke-dashoffset: -150;
+      }
+    }
+
+    .net-node {
+      position: absolute;
+      width: 48px;
+      height: 48px;
+      background: #110303;
+      border: 2px solid rgba(255, 59, 48, 0.3);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform: translate(-50%, -50%);
+      color: rgba(255, 255, 255, 0.4);
+      font-size: 0.95rem;
+      z-index: 5;
+      transition: all 0.3s ease;
+    }
+
+    .net-node.active {
+      border-color: #ff3b30;
+      color: #ffffff;
+      background: #660000;
+      box-shadow: 0 0 15px rgba(255, 59, 48, 0.6);
+    }
+
+    .net-node.active.lime {
+      border-color: #ffffff;
+      background: #ff3b30;
+      color: #ffffff;
+      box-shadow: 0 0 20px #ff3b30;
+    }
+
+    .node-label {
+      position: absolute;
+      bottom: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.65rem;
+      white-space: nowrap;
+      font-weight: 700;
+      color: rgba(255, 255, 255, 0.4);
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+
+    .net-node.active .node-label {
+      color: #ffffff;
+    }
+
+    /* [수정] 콘솔 텍스트 정렬 수정 */
+    .sim-console {
+      background: #000000;
+      border: 1px solid rgba(255, 59, 48, 0.25);
+      border-radius: 12px;
+      height: 150px;
+      padding: 16px;
+      font-family: 'Share Tech Mono', monospace;
+      font-size: 0.8rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+    }
+
+    .console-line {
+      line-height: 1.4;
+      padding-left: 8px;
+    }
+
+    .console-line.info {
+      color: #ffffff;
+    }
+
+    .console-line.system {
+      color: #ff3b30;
+      font-weight: bold;
+    }
+
+    .console-line.bid {
+      color: rgba(255, 255, 255, 0.5);
+    }
+
+    .console-line.win {
+      color: #ffffff;
+      background: rgba(255, 59, 48, 0.2);
+      font-weight: bold;
+      border-left: 4px solid #ff3b30;
+    }
+
+    .sim-btn {
+      width: 100%;
+      background: linear-gradient(135deg, rgba(160, 0, 0, 0.95), rgba(210, 0, 0, 0.95));
+      color: #ffffff;
+      border: 2px solid #ff3b30;
+      padding: 18px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 1.1rem;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(255, 59, 48, 0.4);
+      transition: all 0.3s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-family: 'Orbitron', 'Noto Sans KR', sans-serif;
+      letter-spacing: 1px;
+    }
+
+    .sim-btn:hover {
+      background: #ff3b30;
+      box-shadow: 0 0 35px #ff3b30;
+      transform: translateY(-2px);
+    }
+
+    .sim-btn:active {
+      transform: scale(0.98);
+    }
+
+    .sim-btn:disabled {
+      background: #1a0808 !important;
+      color: #555555 !important;
+      border-color: #331111 !important;
+      box-shadow: none !important;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .alert-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background-color: #ff3b30;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #ff3b30;
+      animation: pulse-dot 1.2s infinite alternate;
+    }
+
+    @keyframes pulse-dot {
+      0% {
+        opacity: 0.3;
+        transform: scale(0.9);
+      }
+
+      100% {
+        opacity: 1;
+        transform: scale(1.1);
+      }
+    }
+
+    @keyframes bounce-arrow {
+
+      0%,
+      100% {
+        transform: translateY(0);
+        opacity: 0.5;
+      }
+
+      50% {
+        transform: translateY(6px);
+        opacity: 1;
+      }
+    }
+
+    /* 섹션 인디케이터 (우측 점 네비게이션) */
+    .section-indicators {
+      position: fixed;
+      right: 24px;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .section-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 59, 48, 0.3);
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    .section-dot.active {
+      background: #ff3b30;
+      border-color: #ff3b30;
+      box-shadow: 0 0 10px rgba(255, 59, 48, 0.6);
+      transform: scale(1.3);
+    }
+
+    .section-dot:hover {
+      background: rgba(255, 59, 48, 0.5);
+      border-color: #ff3b30;
+    }
+
+    /* 커스텀 마우스 커서 전체 요소 커서 숨기기 */
+    * {
+      cursor: none !important;
+    }
+
+    #custom-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    .cursor-dot {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      background: #ff3b30;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      box-shadow: 0 0 8px #ff3b30;
+      pointer-events: none;
+      transition: width 0.2s, height 0.2s, background-color 0.2s;
+    }
+
+    .cursor-ring {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border: 1.5px solid rgba(255, 59, 48, 0.6);
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      box-shadow: 0 0 10px rgba(255, 59, 48, 0.2);
+      transition: width 0.3s cubic-bezier(0.25, 1, 0.5, 1), 
+                  height 0.3s cubic-bezier(0.25, 1, 0.5, 1), 
+                  border-color 0.3s, 
+                  background-color 0.3s;
+    }
+
+    #custom-cursor.hover .cursor-dot {
+      background: #ffffff;
+      width: 4px;
+      height: 4px;
+      box-shadow: 0 0 8px #ffffff;
+    }
+
+    #custom-cursor.hover .cursor-ring {
+      width: 38px;
+      height: 38px;
+      border-color: #ff3b30;
+      background-color: rgba(255, 59, 48, 0.15);
+      box-shadow: 0 0 15px rgba(255, 59, 48, 0.5);
+    }
+  </style>
+</head>
+
+<body>
+  <!-- 커스텀 마우스 커서 -->
+  <div id="custom-cursor">
+    <div class="cursor-dot"></div>
+    <div class="cursor-ring"></div>
+  </div>
+
+  <!-- 미세 그리드 및 오버레이 장착 -->
+  <div class="grid-overlay"></div>
+  <div class="vignette-overlay"></div>
+
+  <a href="../index.html" class="back-btn" title="이전 화면으로">
+    <i data-lucide="arrow-left" style="width: 18px; height: 18px;"></i>
+    <span>BACK</span>
+  </a>
+
+  <!-- [수정] 첫 번째 섹션과 두 번째 섹션을 통합하고 retro 해커 터미널을 추가하여 접속자 정보 순차 로드 구현 -->
+  <section class="section slide-section" id="intro-section"
+    style="flex-direction: column; height: 100vh; justify-content: center; gap: 30px; padding: 60px 20px 80px 20px;">
+    <div style="text-align: center;">
+      <h1 class="main-title scanline-text"
+        style="font-size: clamp(2.5rem, 7vw, 5.5rem); color: #ff3b30; text-shadow: 0 0 20px rgba(255, 59, 48, 0.6); margin-bottom: 12px; padding: 0 10px;">
+        아이고 !</h1>
+      <p class="sub-text-1" style="font-size: clamp(1.1rem, 2.5vw, 1.8rem); font-weight: 700; color: #ffffff;">방금 당신의
+        소중한 개인정보가 유출되었습니다.</p>
+    </div>
+
+    <!-- Retro Terminal Container -->
+    <div id="leak-terminal"
+      style="width: 95%; max-width: 850px; background: rgba(10, 2, 2, 0.95); border: 2px solid #ff3b30; box-shadow: 0 0 30px rgba(255, 59, 48, 0.25), inset 0 0 20px rgba(255, 59, 48, 0.1); border-radius: 8px; padding: 24px; font-family: 'Share Tech Mono', 'Noto Sans KR', monospace; text-align: left; position: relative; overflow: hidden; backdrop-filter: blur(4px);">
+      <div
+        style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255, 59, 48, 0.3); padding-bottom: 10px; margin-bottom: 15px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span class="alert-dot"></span>
+          <span
+            style="color: #ff3b30; font-weight: bold; font-size: 13px; letter-spacing: 2px; text-transform: uppercase;">DATA
+            EXTRAPOLATION DIALOG</span>
+        </div>
+        <div style="font-size: 11px; color: rgba(255, 255, 255, 0.4); font-family: 'Share Tech Mono', sans-serif;">
+          SECURE-TR-V2</div>
+      </div>
+      <div id="terminal-lines"
+        style="font-size: 15px; line-height: 1.7; height: 350px; overflow-y: auto; color: rgba(255, 255, 255, 0.9); font-family: 'Share Tech Mono', 'Noto Sans KR', monospace; letter-spacing: 0.5px;">
+        <!-- Lines will be appended dynamically via JavaScript -->
+      </div>
+    </div>
+
+  </section>
+
+  <!-- [수정] 0.1초의 짧은 찰나를 부각시키기 위한 대형 타이머를 포함한 설명 섹션 -->
+  <section class="section slide-section" id="ticking-section">
+    <div style="max-width: 850px; text-align: center;">
+      <div id="giant-clock" class="scanline-text"
+        style="font-family: 'Orbitron', sans-serif; font-size: clamp(4rem, 12vw, 9rem); font-weight: 900; color: #ff3b30; text-shadow: 0 0 30px rgba(255, 59, 48, 0.8); margin-bottom: 50px; line-height: 1; padding: 0 20px;">
+        000.0ms</div>
+      <p class="sub-text-2">
+        클릭 한 번으로 웹사이트에 접속하기까지 걸린 시간은 <span style="white-space: nowrap;">단 0.1초</span><br>
+        이 짧은 찰나, 보이지 않는 곳에서는 당신의 데이터를 상품으로 한 실시간 경매가 열렸습니다.
+      </p>
+    </div>
+  </section>
+
+  <div id="normal-scroll-wrapper">
+    <section class="section">
+      <div class="rtb-intro-wrap">
+        <h2 class="sub-title" style="margin-bottom: 60px;">이것을 실시간 경매, <span class="highlight-red"><br>RTB(Real-Time
+            Bidding)</span>라고 부릅니다.</h2>
+        <p class="desc-text">
+          당신이 웹사이트를 클릭하는 순간, 광고 창 하나를 채우기 위해<br>
+          수백 개의 글로벌 광고 테크 기업들이 당신의 데이터를 두고<br>실시간 초 단위 경매를 벌이는 것이죠.
+        </p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="rtb-section">
+        <h2 class="rtb-main-title">RTB는 3단계로 이루어집니다</h2>
+
+        <div class="rtb-container">
+          <div class="rtb-card">
+            <div class="rtb-card-inner">
+              <div class="rtb-card-front">
+                <span class="card-step-num">1</span>
+                <h3 class="rtb-card-title">SSP</h3>
+              </div>
+              <div class="rtb-card-back">
+                <p class="rtb-card-desc">
+                  지면을 판매하는 매체와<br>
+                  그 지면의 가치를 높여<br>
+                  광고를 관리하고 공급하는<br>
+                  공급자 플랫폼<br>
+                  <span class="sub-text">(Supply Side Platform)</span>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="rtb-line"></div>
+
+          <div class="rtb-card">
+            <div class="rtb-card-inner">
+              <div class="rtb-card-front">
+                <span class="card-step-num">2</span>
+                <h3 class="rtb-card-title">AD<br>Exchange</h3>
+              </div>
+              <div class="rtb-card-back">
+                <p class="rtb-card-desc">
+                  실제 광고 판매자와<br>구매자가 만나
+                  경매를 체결하는 중앙 증권거래소 역할.<br>
+                  최고가 낙찰을 100ms 내에 완수함
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="rtb-line"></div>
+
+          <div class="rtb-card">
+            <div class="rtb-card-inner">
+              <div class="rtb-card-front">
+                <span class="card-step-num">3</span>
+                <h3 class="rtb-card-title">DSP</h3>
+              </div>
+              <div class="rtb-card-back">
+                <p class="rtb-card-desc">
+                  광고주를 대변하여<br>
+                  실시간 가치 평가 및<br>
+                  최적의 가격 입찰 담당.<br>
+                  사용자 특징에 맞는 최상의<br>
+                  타겟 지면에 효율적으로<br>
+                  낙찰받도록 설계됨
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="simulation-jump-btn-wrap" style="text-align: center; margin-top: 60px;">
+          <button class="simulation-jump-btn" onclick="location.href='../v3/index.html';">
+            <span>시뮬레이션 해보기</span>
+            <i data-lucide="arrow-right" style="width: 18px; height: 18px;"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // 1. Dynamic telemetry sniffer helpers
+    function getOS() {
+      const userAgent = window.navigator.userAgent;
+      const platform = window.navigator.platform;
+      const macosPlatforms = ['Macintosh', 'MacIntel', 'MacPPC', 'Mac68K'];
+      const windowsPlatforms = ['Win32', 'Win64', 'Windows', 'WinCE'];
+      const iosPlatforms = ['iPhone', 'iPad', 'iPod'];
+
+      let os = 'Unknown OS';
+      if (macosPlatforms.indexOf(platform) !== -1) {
+        os = 'macOS';
+      } else if (iosPlatforms.indexOf(platform) !== -1) {
+        os = 'iOS';
+      } else if (windowsPlatforms.indexOf(platform) !== -1) {
+        os = 'Windows';
+      } else if (/Android/.test(userAgent)) {
+        os = 'Android';
+      } else if (/Linux/.test(platform)) {
+        os = 'Linux';
+      }
+      return os;
+    }
+
+    function getBrowser() {
+      const userAgent = window.navigator.userAgent;
+      let browser = "Unknown Browser";
+
+      if (userAgent.indexOf("Firefox") > -1) {
+        browser = "Firefox";
+      } else if (userAgent.indexOf("SamsungBrowser") > -1) {
+        browser = "Samsung Browser";
+      } else if (userAgent.indexOf("Opera") > -1 || userAgent.indexOf("OPR") > -1) {
+        browser = "Opera";
+      } else if (userAgent.indexOf("Trident") > -1) {
+        browser = "Internet Explorer";
+      } else if (userAgent.indexOf("Edge") > -1 || userAgent.indexOf("Edg") > -1) {
+        browser = "MS Edge";
+      } else if (userAgent.indexOf("Chrome") > -1) {
+        browser = "Chrome";
+      } else if (userAgent.indexOf("Safari") > -1) {
+        browser = "Safari";
+      }
+      return browser;
+    }
+
+    // Dynamic IP & location data with Korean carrier fallback values
+    let clientIP = "211.234.18.99";
+    let clientLoc = "SEOUL, KR (37.5665, 126.9780)";
+    let batteryDetails = "95% (Charging)";
+
+    // Fetch IP and details asynchronously on startup
+    async function fetchIPDetails() {
+      try {
+        const controller = new AbortController();
+        const id = setTimeout(() => controller.abort(), 800); // 800ms abort
+        const response = await fetch('https://ipapi.co/json/', { signal: id.signal });
+        clearTimeout(id);
+        if (response.ok) {
+          const data = await response.json();
+          clientIP = data.ip || clientIP;
+          if (data.city) {
+            clientLoc = `${data.city.toUpperCase()}, ${data.country_code || 'KR'} (${data.latitude ? data.latitude.toFixed(4) : '37.5665'}, ${data.longitude ? data.longitude.toFixed(4) : '126.9780'})`;
+          }
+        }
+      } catch (e) {
+        console.warn("Utilizing fallback geo-IP values:", e);
+      }
+    }
+    fetchIPDetails();
+
+    // Query device battery
+    if (navigator.getBattery) {
+      navigator.getBattery().then(battery => {
+        batteryDetails = `${Math.round(battery.level * 100)}% (${battery.charging ? 'Charging' : 'Discharging'})`;
+      }).catch(() => { });
+    }
+
+    // Vector Icon Loader
+    try {
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    } catch (e) { }
+
+    // 2. Telemetry Terminal sequential typewriter implementation
+    function initTerminal() {
+      const container = document.getElementById('terminal-lines');
+      if (!container) return;
+
+      const lines = [
+        { text: ">>> CONNECTING SURVEILLANCE SNIFFER DATA PORT...", color: "#ff3b30" },
+        { text: ">>> SECURITY PERMITS ACQUIRED. INITIATING TARGET RETRIEVAL...", color: "#ff3b30" },
+        { text: "[+] RETRIEVING HARDWARE ENVIRONMENT SPECS...", color: "#ffffff" },
+        { text: ` [당신의 운영체제(OS)] : ${getOS()}`, color: "#ffffff" },
+        { text: ` [당신의 웹 브라우저] : ${getBrowser()}`, color: "#ffffff" },
+        { text: ` [당신의 모니터 해상도] : ${window.screen.width} x ${window.screen.height} (실제 뷰포트: ${window.innerWidth} x ${window.innerHeight})`, color: "rgba(255, 255, 255, 0.7)" },
+        { text: ` [당신의 하드웨어 CPU 코어 개수] : ${navigator.hardwareConcurrency || 8} Cores`, color: "#ffffff" },
+        { text: ` [당신의 기기 메모리(RAM) 용량] : ${navigator.deviceMemory ? navigator.deviceMemory + ' GB' : '8 GB (추정)'}`, color: "#ffffff" },
+        { text: "[+] RETRIEVING LIVE NETWORK & GEOLOCATION MATRIX...", color: "#ffffff" },
+        { text: "IP_HOLDER", color: "#ff3b30" },
+        { text: "LOC_HOLDER", color: "#ff3b30" },
+        { text: "BATTERY_HOLDER", color: "#ffffff" },
+        { text: ` [당신의 웹브라우저 설정 언어] : ${window.navigator.language || 'ko-KR'}`, color: "#ffffff" },
+        { text: ` [당신의 현재 시스템 날짜 및 시간] : ${new Date().toLocaleString('ko-KR')}`, color: "#ffffff" },
+        { text: "[+] ASSEMBLING TARGET DATA FOR REAL-TIME AUCTION (RTB)...", color: "#ffffff" },
+        { text: ` [당신의 실시간 타겟 광고 프로필] : 20-30대 / IT 테크 관심층 / 한국 로케일`, color: "#ff3b30" },
+        { text: ` [당신의 실시간 경매 낙찰 시작가] : $${(Math.random() * 2.5 + 3.0).toFixed(2)} CPM`, color: "#ff3b30" },
+        { text: ">>> CRITICAL WARNING: YOUR AD PROFILE DATA EXPOSED TO 357 ADTECH EXCHANGES IN 100ms.", color: "#ff3b30" }
+      ];
+
+      let lineIndex = 0;
+
+      function printNextLine() {
+        if (lineIndex < lines.length) {
+          const lineObj = lines[lineIndex];
+          const lineDiv = document.createElement('div');
+          lineDiv.style.color = lineObj.color;
+          lineDiv.style.marginBottom = '6px';
+          container.appendChild(lineDiv);
+
+          let text = lineObj.text;
+          if (text === "IP_HOLDER") {
+            text = ` [당신의 네트워크 공인 IP 주소] : ${clientIP}`;
+          } else if (text === "LOC_HOLDER") {
+            text = ` [당신의 실시간 물리적 접속 위치] : ${clientLoc}`;
+          } else if (text === "BATTERY_HOLDER") {
+            text = ` [당신의 모바일/노트북 배터리 잔량] : ${batteryDetails}`;
+          }
+
+          let charIndex = 0;
+          function typeChar() {
+            if (charIndex <= text.length) {
+              lineDiv.textContent = text.substring(0, charIndex) + (charIndex < text.length ? '█' : '');
+              charIndex++;
+              container.scrollTop = container.scrollHeight;
+              setTimeout(typeChar, 8); // Fast typing
+            } else {
+              lineIndex++;
+              setTimeout(printNextLine, 120); // Delay between lines
+            }
+          }
+          typeChar();
+        }
+      }
+      printNextLine();
+    }
+
+    // 3. Looping Giant Count-up Timer Clock in Section 2
+    function runGiantClock() {
+      const clockEl = document.getElementById('giant-clock');
+      if (!clockEl) return;
+
+      let current = 0;
+      const target = 100;
+      const intervalTime = 15;
+
+      function tick() {
+        current += 2.3;
+        if (current >= target) {
+          clockEl.innerText = "100.0ms";
+          setTimeout(() => {
+            current = 0;
+            tick();
+          }, 2000); // Wait 1 seconds before loop restart
+        } else {
+          clockEl.innerText = `${current.toFixed(1)}ms`;
+          setTimeout(tick, intervalTime);
+        }
+      }
+      tick();
+    }
+
+    // Hybrid slide & native scroll transition logic
+    const slideSections = document.querySelectorAll('.slide-section');
+    const scrollWrapper = document.getElementById('normal-scroll-wrapper');
+    let currentState = 0; // 0: intro, 1: ticking, 2: scrollable
+    let isScrolling = false;
+
+    if (slideSections.length > 0) {
+      slideSections[0].classList.add('active');
+    }
+
+    window.addEventListener('wheel', (e) => {
+      // Allow internal scrolling for terminal or elements with overflow
+      const scrollable = e.target.closest('#terminal-lines, .sim-console, .phone-content');
+      if (scrollable && currentState !== 2) {
+        const atTop = scrollable.scrollTop === 0;
+        const atBottom = Math.abs(scrollable.scrollHeight - scrollable.scrollTop - scrollable.clientHeight) < 1;
+        if (e.deltaY < 0 && !atTop) return;
+        if (e.deltaY > 0 && !atBottom) return;
+      }
+
+      if (currentState === 0) {
+        e.preventDefault();
+        if (isScrolling) return;
+        if (e.deltaY > 30) changeState(1);
+      } else if (currentState === 1) {
+        e.preventDefault();
+        if (isScrolling) return;
+        if (e.deltaY > 30) {
+          changeState(2);
+        } else if (e.deltaY < -30) {
+          changeState(0);
+        }
+      } else if (currentState === 2) {
+        // Only if at the very top and scrolling UP, go back to state 1
+        if (scrollWrapper.scrollTop <= 0 && e.deltaY < -30) {
+          e.preventDefault();
+          if (isScrolling) return;
+          changeState(1);
+        }
+      }
+    }, { passive: false });
+
+    function changeState(newState) {
+      isScrolling = true;
+
+      if (newState === 0) {
+        slideSections[0].classList.add('active');
+        if (slideSections[1]) slideSections[1].classList.remove('active');
+        if (scrollWrapper) scrollWrapper.classList.remove('active');
+      } else if (newState === 1) {
+        slideSections[0].classList.remove('active');
+        if (slideSections[1]) slideSections[1].classList.add('active');
+        if (scrollWrapper) scrollWrapper.classList.remove('active');
+      } else if (newState === 2) {
+        slideSections[0].classList.remove('active');
+        if (slideSections[1]) slideSections[1].classList.remove('active');
+        if (scrollWrapper) scrollWrapper.classList.add('active');
+      }
+
+      currentState = newState;
+
+      setTimeout(() => {
+        isScrolling = false;
+      }, 1000); // 1초 스크롤 쿨다운
+    }
+
+    // Trigger typing after page loads
+    window.addEventListener('load', () => {
+      setTimeout(initTerminal, 300);
+      runGiantClock();
+
+      if (window.location.hash === '#simulation-jump-btn-wrap') {
+        changeState(2);
+        setTimeout(() => {
+          const btnWrap = document.getElementById('simulation-jump-btn-wrap');
+          if (btnWrap) {
+            btnWrap.scrollIntoView({ behavior: 'auto' });
+          }
+        }, 100);
+      }
+    });
+
+    // Custom Cursor tracking
+    const cursor = document.getElementById('custom-cursor');
+    const cursorDot = cursor ? cursor.querySelector('.cursor-dot') : null;
+    const cursorRing = cursor ? cursor.querySelector('.cursor-ring') : null;
+
+    let mouseX = 0, mouseY = 0;
+    let dotX = 0, dotY = 0;
+    let ringX = 0, ringY = 0;
+
+    document.addEventListener('mousemove', (e) => {
+      mouseX = e.clientX;
+      mouseY = e.clientY;
+    });
+
+    function animateCursor() {
+      dotX += (mouseX - dotX) * 1.0; 
+      dotY += (mouseY - dotY) * 1.0; 
+      ringX += (mouseX - ringX) * 0.2;
+      ringY += (mouseY - ringY) * 0.2;
+
+      if (cursorDot) {
+        cursorDot.style.left = `${dotX}px`;
+        cursorDot.style.top = `${dotY}px`;
+      }
+      if (cursorRing) {
+        cursorRing.style.left = `${ringX}px`;
+        cursorRing.style.top = `${ringY}px`;
+      }
+
+      requestAnimationFrame(animateCursor);
+    }
+    requestAnimationFrame(animateCursor);
+
+    // Event delegation for cursor hover effect
+    document.addEventListener('mouseover', (e) => {
+      if (e.target && e.target.closest && e.target.closest('a, button, .rtb-card, input, select, textarea, .cta-btn-small, .simulation-jump-btn, .back-btn, .section-dot')) {
+        if (cursor) cursor.classList.add('hover');
+      }
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (e.target && e.target.closest && e.target.closest('a, button, .rtb-card, input, select, textarea, .cta-btn-small, .simulation-jump-btn, .back-btn, .section-dot')) {
+        if (cursor) cursor.classList.remove('hover');
+      }
+    });
+  </script>
+
+
+
+</body>
+
+</html>
